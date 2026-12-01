@@ -5045,6 +5045,21 @@ int smblib_get_prop_smb_health(struct smb_charger *chg)
 		return POWER_SUPPLY_HEALTH_UNKNOWN;
 	}
 
+	/*
+	 * On boards where the charger-IC temperature channels (die/connector/skin)
+	 * are not populated they all read 0, and SMB_TEMP_STATUS_REG then reads
+	 * 0xf with every status bit set at once. That permanently asserts
+	 * OVERHEAT. With no valid temperature data the status bits carry no
+	 * information, so report UNKNOWN instead of a fake overheat.
+	 * Battery-side thermal limits (gauge temperature and the VOOC/step-chg
+	 * temperature buckets) are unaffected.
+	 */
+	if (chg->die_temp == 0 && chg->connector_temp == 0 && chg->skin_temp == 0) {
+		smblib_dbg(chg, PR_MISC, "temp channels dead (stat=0x%x), ignoring overheat\n",
+			   stat);
+		return POWER_SUPPLY_HEALTH_UNKNOWN;
+	}
+
 	if (stat & SMB_TEMP_RST_BIT)
 		return POWER_SUPPLY_HEALTH_OVERHEAT;
 
