@@ -8,6 +8,9 @@
 #include <linux/string.h>
 #include <linux/types.h>
 #include <linux/version.h>
+#if defined(CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER) || defined(CONFIG_KSU_SUSFS_SUS_PATH)
+#include <linux/susfs.h>
+#endif
 
 #include "policy/allowlist.h"
 #include "manager/apk_sign.h"
@@ -358,6 +361,12 @@ out:
 	}
 out_revert_cred:
 	revert_creds(old_cred);
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+	susfs_parse_priority_app_strings();
+#endif
+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
+	susfs_parse_sus_path_app_strings();
+#endif
 }
 
 void __init ksu_throne_tracker_init()

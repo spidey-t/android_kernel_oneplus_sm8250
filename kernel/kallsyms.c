@@ -681,7 +681,19 @@ static int s_show(struct seq_file *m, void *p)
 			susfs_starts_with(iter->name, "handle_sepolicy") ||
 			susfs_starts_with(iter->name, "getenforce") ||
 			susfs_starts_with(iter->name, "setenforce") ||
-			susfs_starts_with(iter->name, "is_zygote"))
+			susfs_starts_with(iter->name, "is_zygote") ||
+			susfs_starts_with(iter->name, "setup_ksu_") ||
+			susfs_starts_with(iter->name, "do_ksu_") ||
+			susfs_starts_with(iter->name, "is_task_ksu_") ||
+			susfs_starts_with(iter->name, "is_ksud_") ||
+			susfs_starts_with(iter->name, "anon_ksu_") ||
+			(susfs_starts_with(iter->name, "__initcall_") &&
+			 (strstr(iter->name, "_kernelsu_init") ||
+			  (IS_ENABLED(CONFIG_NOMOUNT) &&
+			   strstr(iter->name, "_nomount_init")))) ||
+			(IS_ENABLED(CONFIG_NOMOUNT) &&
+			 (susfs_starts_with(iter->name, "nomount_") ||
+			  susfs_starts_with(iter->name, "nm_"))))
 		{
 			return 0;
 		}

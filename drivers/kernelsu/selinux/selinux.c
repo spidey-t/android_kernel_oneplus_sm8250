@@ -26,6 +26,9 @@ static u32 cached_init_sid __read_mostly = 0;
 #ifdef CONFIG_KSU_SUSFS
 u32 susfs_ksu_sid __read_mostly = 0;
 u32 susfs_priv_app_sid __read_mostly = 0;
+u32 susfs_zygote_sid __read_mostly = 0;
+u32 susfs_zygote_next_sid __read_mostly = 0;
+u32 susfs_init_sid __read_mostly = 0;
 #endif
 u32 ksu_file_sid __read_mostly = 0;
 
@@ -188,6 +191,9 @@ void cache_sid(void)
     } else {
         pr_info("Cached zygote SID: %u\n", cached_zygote_sid);
     }
+#ifdef CONFIG_KSU_SUSFS
+    susfs_zygote_sid = cached_zygote_sid;
+#endif
 
     err = security_secctx_to_secid(ADBD_CONTEXT, strlen(ADBD_CONTEXT),
                                    &cached_adbd_sid);
@@ -206,6 +212,18 @@ void cache_sid(void)
     } else {
         pr_info("Cached init SID: %u\n", cached_init_sid);
     }
+#ifdef CONFIG_KSU_SUSFS
+    susfs_init_sid = cached_init_sid;
+    err = security_secctx_to_secid("u:r:zygote_next:s0",
+                                   strlen("u:r:zygote_next:s0"),
+                                   &susfs_zygote_next_sid);
+    if (err) {
+        pr_warn("Failed to cache zygote_next SID: %d\n", err);
+        susfs_zygote_next_sid = 0;
+    } else {
+        pr_info("Cached zygote_next SID: %u\n", susfs_zygote_next_sid);
+    }
+#endif
 
 #ifdef CONFIG_KSU_SUSFS
     err = security_secctx_to_secid("u:r:priv_app:s0:c512,c768",
@@ -275,9 +293,67 @@ bool is_ksu_domain(void)
 }
 
 #ifdef CONFIG_KSU_SUSFS
+bool susfs_is_sid_equal(const struct cred *cred, u32 sid2)
+{
+    const taskcred_sec_t *tsec;
+
+    if (!cred || !sid2)
+        return false;
+
+    tsec = selinux_cred(cred);
+    if (!tsec)
+        return false;
+    return tsec->sid == sid2;
+}
+
+u32 susfs_get_current_sid(void)
+{
+    return current_sid();
+}
+
+u32 susfs_get_sid_from_name(const char *secctx_name)
+{
+    u32 out_sid = 0;
+    int err;
+
+    if (!secctx_name)
+        return 0;
+    err = security_secctx_to_secid(secctx_name, strlen(secctx_name), &out_sid);
+    if (err) {
+        pr_err("failed getting sid from secctx_name: %s, err: %d\n",
+               secctx_name, err);
+        return 0;
+    }
+    return out_sid;
+}
+
 bool susfs_is_current_ksu_domain(void)
 {
     return is_ksu_domain();
+}
+
+bool susfs_is_current_zygote_domain(void)
+{
+    return susfs_is_sid_equal(current_cred(), susfs_zygote_sid);
+}
+
+bool susfs_is_current_zygote_next_domain(void)
+{
+    return susfs_is_sid_equal(current_cred(), susfs_zygote_next_sid);
+}
+
+bool susfs_is_current_init_domain(void)
+{
+    return susfs_is_sid_equal(current_cred(), susfs_init_sid);
+}
+
+void susfs_set_batch_sid(void)
+{
+    susfs_zygote_sid = susfs_get_sid_from_name(ZYGOTE_CONTEXT);
+    susfs_zygote_next_sid = susfs_get_sid_from_name("u:r:zygote_next:s0");
+    susfs_ksu_sid = susfs_get_sid_from_name(KERNEL_SU_CONTEXT);
+    susfs_init_sid = susfs_get_sid_from_name(INIT_CONTEXT);
+    susfs_priv_app_sid = susfs_get_sid_from_name("u:r:priv_app:s0:c512,c768");
 }
 #endif
 

@@ -55,8 +55,18 @@ bool is_ksu_domain();
 
 #ifdef CONFIG_KSU_SUSFS
 bool susfs_is_current_ksu_domain(void);
+bool susfs_is_current_zygote_domain(void);
+bool susfs_is_current_zygote_next_domain(void);
+bool susfs_is_current_init_domain(void);
+bool susfs_is_sid_equal(const struct cred *cred, u32 sid2);
+u32 susfs_get_current_sid(void);
+u32 susfs_get_sid_from_name(const char *secctx_name);
+void susfs_set_batch_sid(void);
 extern u32 susfs_ksu_sid;
 extern u32 susfs_priv_app_sid;
+extern u32 susfs_zygote_sid;
+extern u32 susfs_zygote_next_sid;
+extern u32 susfs_init_sid;
 #endif
 
 bool is_zygote(const struct cred* cred);

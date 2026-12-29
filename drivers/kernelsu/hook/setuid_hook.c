@@ -38,6 +38,65 @@ static inline void ksu_handle_extra_susfs_work(void)
 	if (!work_pending(&susfs_extra_works))
 		schedule_work(&susfs_extra_works);
 }
+
+static int handle_zygote_next_setresuid(uid_t new_uid)
+{
+	/* Check if spawned process is isolated service first, and force to do umount if so */
+	if (is_isolated_process(new_uid)) {
+		susfs_set_current_proc_no_su();
+		susfs_set_current_proc_umounted();
+		susfs_set_current_proc_umounted_for_zygote_next();
+		goto do_susfs_work;
+	}
+
+	if (unlikely(is_uid_manager(new_uid))) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+		if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {
+			ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);
+		}
+#else
+		disable_seccomp();
+#endif
+
+#ifdef KSU_KPROBES_HOOK
+		ksu_set_task_tracepoint_flag(current);
+#endif
+
+		pr_info("install fd for manager: %d\n", new_uid);
+		ksu_install_fd();
+		return 0;
+	}
+
+	if (likely(is_appuid(new_uid) && ksu_uid_should_umount(new_uid))) {
+		susfs_set_current_proc_no_su();
+		susfs_set_current_proc_umounted();
+		susfs_set_current_proc_umounted_for_zygote_next();
+		goto do_susfs_work;
+	}
+
+	if (ksu_is_allow_uid_for_current(new_uid)) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+		if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {
+			ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);
+		}
+#else
+		disable_seccomp();
+#endif
+
+#ifdef KSU_KPROBES_HOOK
+		ksu_set_task_tracepoint_flag(current);
+#endif
+		return 0;
+	}
+
+	susfs_set_current_proc_no_su();
+	return 0;
+
+do_susfs_work:
+	/* Do not umount here as we are in init namespace now */
+	ksu_handle_extra_susfs_work();
+	return 0;
+}
 #endif
 
 int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
@@ -45,11 +104,16 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
     // we rely on the fact that zygote always call setresuid(3) with same uids
 
 #ifdef CONFIG_KSU_SUSFS
+    if (susfs_is_current_zygote_next_domain())
+        return handle_zygote_next_setresuid(new_uid);
+
     if (!is_zygote(current_cred()))
         return 0;
 
-    if (is_isolated_process(new_uid))
+    if (is_isolated_process(new_uid)) {
+        susfs_set_current_proc_no_su();
         goto do_umount;
+    }
 #endif
 
     pr_info("handle_setresuid from %d to %d\n", old_uid, new_uid);
@@ -74,11 +138,10 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
     }
 
 #ifdef CONFIG_KSU_SUSFS
-    if (unlikely(new_uid == WEBVIEW_ZYGOTE_UID))
-        return 0;
-
-    if (likely(is_appuid(new_uid) && ksu_uid_should_umount(new_uid)))
+    if (likely(is_appuid(new_uid) && ksu_uid_should_umount(new_uid))) {
+        susfs_set_current_proc_no_su();
         goto do_umount;
+    }
 #endif
 
     if (ksu_is_allow_uid_for_current(new_uid)) {
@@ -94,6 +157,9 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
 		ksu_set_task_tracepoint_flag(current);
 #endif
 	} else {
+#ifdef CONFIG_KSU_SUSFS
+		susfs_set_current_proc_no_su();
+#endif
 #ifdef KSU_KPROBES_HOOK
 		ksu_clear_task_tracepoint_flag_if_needed(current);
 #endif
