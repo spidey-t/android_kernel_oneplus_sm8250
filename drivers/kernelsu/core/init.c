@@ -9,6 +9,7 @@
 #include <linux/susfs.h>
 #endif
 
+#include "preinit/preinit.h"
 #include "policy/allowlist.h"
 #include "policy/app_profile.h"
 #include "policy/feature.h"
@@ -22,10 +23,12 @@
 #include "ksu.h"
 #include "feature/sulog.h"
 #include "infra/file_wrapper.h"
+#include "infra/symbol_resolver.h"
 #include "selinux/selinux.h"
 #include "feature/selinux_hide.h"
 #include "feature/shell_su_adb_only.h"
 #include "feature/adb_root.h"
+#include "feature/module_blacklist.h"
 
 extern void __init ksu_lsm_hook_init(void);
 extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
@@ -136,10 +139,11 @@ int __init kernelsu_init(void)
         return -ENOSYS;
     }
 
+	ksu_init_symbol_resolver();
+	ksu_module_blacklist_init();
 #ifdef CONFIG_KSU_SUSFS
 	susfs_init();
 #endif
-
 	ksu_feature_init();
 
 	ksu_sulog_init();
@@ -173,6 +177,8 @@ int __init kernelsu_init(void)
 		ksu_allowlist_init();
 		ksu_load_allow_list();
 
+		/* Late load never registers the boot-only exec probes/work items. */
+		WRITE_ONCE(ksu_execveat_hook, false);
 		ksu_syscall_hook_manager_init();
 
 		ksu_throne_tracker_init();
@@ -181,6 +187,7 @@ int __init kernelsu_init(void)
 
 		ksu_boot_completed = true;
 		track_throne(false);
+		ksu_feature_apply_forced();
 
 		if (!getenforce()) {
 			pr_info("Permissive SELinux, enforcing\n");
@@ -195,6 +202,8 @@ int __init kernelsu_init(void)
 		ksu_throne_tracker_init();
 
 		ksu_ksud_init();
+
+		ksu_preinit_init();
 
 		ksu_file_wrapper_init();
 	}
@@ -214,8 +223,10 @@ void __exit kernelsu_exit(void)
 
 	ksu_supercalls_exit();
 
-	if (!ksu_late_loaded)
+	if (!ksu_late_loaded) {
 		ksu_ksud_exit();
+		ksu_preinit_exit();
+	}
 
 	// Wait for any in-flight RCU readers (e.g. handler traversing allow_list)
 	synchronize_rcu();
@@ -236,6 +247,7 @@ void __exit kernelsu_exit(void)
 	ksu_shell_su_adb_only_exit();
 
 	ksu_feature_exit();
+	ksu_module_blacklist_exit();
 
 	if (ksu_cred) {
 		put_cred(ksu_cred);
