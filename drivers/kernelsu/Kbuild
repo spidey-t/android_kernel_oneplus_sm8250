@@ -143,7 +143,7 @@ ifdef KSU_GIT_VERSION_VALID
 $(eval KSU_VERSION=$(shell expr 30000 + $(KSU_GIT_VERSION) + 289))
 $(info -- KernelSU-Next version: $(KSU_VERSION))
 else
-# Use v3.4.2-legacy defaults so the manager works even when building
+# Use v3.5.0-legacy defaults so the manager works even when building
 # outside a KernelSU-Next git submodule (e.g. from the ROM build system).
 KSU_VERSION_FALLBACK := 33337
 $(info -- KernelSU-Next version fallback: $(KSU_VERSION_FALLBACK))
@@ -165,7 +165,7 @@ ifdef KSU_GIT_VERSION_VALID
 $(eval KSU_VERSION_TAG=$(KSU_GIT_TAG))
 else
 $(warning "KSU_VERSION_TAG not defined! It is better to make KernelSU-Next a git submodule!")
-KSU_VERSION_TAG_FALLBACK := v3.4.2-legacy
+KSU_VERSION_TAG_FALLBACK := v3.5.0-legacy
 KSU_VERSION_TAG=$(KSU_VERSION_TAG_FALLBACK)
 endif
 
